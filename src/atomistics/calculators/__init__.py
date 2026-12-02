@@ -23,6 +23,10 @@ __all__: list[str] = [
     "evaluate_with_hessian",
 ]
 lammps_functions: list[str] = [
+    "calc_elastic_matrix_deformation_with_lammpslib",
+    "calc_elastic_matrix_quasi_harmonic_with_lammpslib",
+    "calc_elastic_matrix_stress_fluctuation_with_lammpslib",
+    "calc_molecular_dynamics_npt_volumes_with_lammpslib",
     "calc_molecular_dynamics_thermal_expansion_with_lammpslib",
     "calc_molecular_dynamics_nph_with_lammpslib",
     "calc_molecular_dynamics_npt_with_lammpslib",
@@ -67,8 +71,12 @@ else:
 
 try:
     from atomistics.calculators.lammps import (
+        calc_elastic_matrix_deformation_with_lammpslib,
+        calc_elastic_matrix_quasi_harmonic_with_lammpslib,
+        calc_elastic_matrix_stress_fluctuation_with_lammpslib,
         calc_molecular_dynamics_langevin_with_lammpslib,
         calc_molecular_dynamics_nph_with_lammpslib,
+        calc_molecular_dynamics_npt_volumes_with_lammpslib,
         calc_molecular_dynamics_npt_with_lammpslib,
         calc_molecular_dynamics_nvt_with_lammpslib,
         calc_molecular_dynamics_thermal_expansion_with_lammpslib,
