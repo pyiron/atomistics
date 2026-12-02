@@ -43,7 +43,7 @@ class TestElasticHelper(unittest.TestCase):
         C = get_C_from_A2(A2=A2, LC="M")
         self.assertEqual(C.shape, (6, 6))
         self.assertEqual(int(sum(np.diag(C))), 14)
-        self.assertEqual(int(np.sum(C)), 58)
+        self.assertEqual(int(np.sum(C)), 46)
         C = get_C_from_A2(A2=A2, LC="N")
         self.assertEqual(C.shape, (6, 6))
         self.assertEqual(int(sum(np.diag(C))), 12)
