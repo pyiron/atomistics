@@ -1,5 +1,11 @@
 from lammpsparser import get_potential_by_name, get_potential_dataframe
 
+from atomistics.calculators.lammps.elastic import (
+    calc_elastic_matrix_deformation_with_lammpslib,
+    calc_elastic_matrix_quasi_harmonic_with_lammpslib,
+    calc_elastic_matrix_stress_fluctuation_with_lammpslib,
+    calc_molecular_dynamics_npt_volumes_with_lammpslib,
+)
 from atomistics.calculators.lammps.libcalculator import (
     calc_molecular_dynamics_langevin_with_lammpslib,
     calc_molecular_dynamics_nph_with_lammpslib,
@@ -15,6 +21,10 @@ from atomistics.calculators.lammps.libcalculator import (
 from atomistics.shared.import_warning import raise_warning
 
 __all__: list[str] = [
+    "calc_elastic_matrix_deformation_with_lammpslib",
+    "calc_elastic_matrix_quasi_harmonic_with_lammpslib",
+    "calc_elastic_matrix_stress_fluctuation_with_lammpslib",
+    "calc_molecular_dynamics_npt_volumes_with_lammpslib",
     "calc_molecular_dynamics_thermal_expansion_with_lammpslib",
     "calc_molecular_dynamics_nph_with_lammpslib",
     "calc_molecular_dynamics_npt_with_lammpslib",
