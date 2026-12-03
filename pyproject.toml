@@ -65,7 +65,7 @@ experimental = [
     "requests==2.34.2",
 ]
 sphinxdft = [
-    "sphinx-parser==0.1.11"
+    "sphinx-parser==0.1.12"
 ]
 tqdm = [
     "tqdm==4.70.1"
