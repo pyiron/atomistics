@@ -49,14 +49,14 @@ lammps = [
     "pylammpsmpi==0.6.0",
     "jinja2==3.1.6",
     "pandas==3.1.1",
-    "lammpsparser==0.1.2",
+    "lammpsparser==0.1.3",
 ]
 lammps_phonons = [
     "pylammpsmpi==0.6.0",
     "jinja2==3.1.6",
     "pandas==3.1.1",
     "dynaphopy==1.19.0",
-    "lammpsparser==0.1.2",
+    "lammpsparser==0.1.3",
 ]
 experimental = [
     "lxml==6.2.1",
