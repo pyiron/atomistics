@@ -5,7 +5,7 @@ dependencies:
 - coverage
 - lxml =6.2.1
 - mendeleev =1.4.0
-- numpy =2.5.3
+- numpy =2.5.5
 - pandas =3.1.1
 - phonopy =4.11.0
 - requests =2.34.2
