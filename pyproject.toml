@@ -43,7 +43,7 @@ phonopy = [
     "structuretoolkit==0.1.1",
 ]
 gpaw = [
-    "gpaw==26.7.0",
+    "gpaw==26.11.0",
 ]
 lammps = [
     "pylammpsmpi==0.6.0",
