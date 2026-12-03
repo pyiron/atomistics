@@ -71,7 +71,7 @@ tqdm = [
     "tqdm==4.70.1"
 ]
 vasp = [
-    "vaspparser==0.1.2"
+    "vaspparser==0.2.0"
 ]
 
 [tool.hatch.build]
