@@ -50,10 +50,10 @@ def get_thermal_properties_for_quasi_harmonic_approximation(
     t_min: float = 1.0,
     t_max: float = 1500.0,
     t_step: float = 50.0,
-    temperatures: Optional[np.ndarray] = None,
-    cutoff_frequency: Optional[float] = None,
+    temperatures: np.ndarray | None = None,
+    cutoff_frequency: float | None = None,
     pretend_real: bool = False,
-    band_indices: Optional[np.ndarray] = None,
+    band_indices: np.ndarray | None = None,
     is_projection: bool = False,
     quantum_mechanical: bool = True,
     output_keys: tuple[str, ...] = OutputThermodynamic.keys(),
@@ -147,13 +147,19 @@ def get_thermal_properties_for_quasi_harmonic_approximation(
     if (
         not quantum_mechanical
     ):  # heat capacity and entropy are not yet implemented for the classical approach.
-        output_keys = ("free_energy", "temperatures", "volumes")
+        output_keys = ("free_energy", "temperatures", "volumes", "cells")
+    phonopy_dict = qh_dict["phonopy_dict"]
+    reference_unitcell = phonopy_dict[
+        1.0 if 1.0 in phonopy_dict else next(iter(phonopy_dict))
+    ].unitcell
     qhp = QuasiHarmonicThermalProperties(
         temperatures=temperatures,
         thermal_properties_dict=tp_collect_dict,
         strain_lst=strain_lst,
         volumes_lst=volume_lst,
         volumes_selected_lst=np.array(vol_lst),
+        reference_cell=np.array(reference_unitcell.cell),
+        reference_volume=float(reference_unitcell.volume),
     )
     return OutputThermodynamic(
         **{k: getattr(qhp, k) for k in OutputThermodynamic.keys()}
@@ -165,10 +171,10 @@ def _get_thermal_properties_quantum_mechanical(
     t_min: float = 1.0,
     t_max: float = 1500.0,
     t_step: float = 50.0,
-    temperatures: Optional[np.ndarray] = None,
-    cutoff_frequency: Optional[float] = None,
+    temperatures: np.ndarray | None = None,
+    cutoff_frequency: float | None = None,
     pretend_real: bool = False,
-    band_indices: Optional[np.ndarray] = None,
+    band_indices: np.ndarray | None = None,
     is_projection: bool = False,
     output_keys: tuple[str, ...] = OutputThermodynamic.keys(),
 ) -> dict:
@@ -213,8 +219,8 @@ def _get_thermal_properties_classical(
     t_min: float = 1.0,
     t_max: float = 1500.0,
     t_step: float = 50.0,
-    temperatures: Optional[np.ndarray] = None,
-    cutoff_frequency: Optional[float] = None,
+    temperatures: np.ndarray | None = None,
+    cutoff_frequency: float | None = None,
 ) -> dict:
     """
     Returns thermal properties at constant volume in the given temperature range. Can only be called after job
@@ -242,7 +248,9 @@ def _get_thermal_properties_classical(
         t_property_lst = []
         for t in temperatures:
             t_property = 0.0
-            for freqs, w in zip(phono.mesh.frequencies, phono.mesh.weights):
+            for freqs, w in zip(
+                phono.mesh.frequencies, phono.mesh.weights, strict=False
+            ):
                 freqs_ev = np.array(freqs) * THzToEv
                 cond = freqs_ev > cutoff_frequency
                 t_property += (
@@ -269,6 +277,8 @@ class QuasiHarmonicThermalProperties:
         strain_lst: np.ndarray,
         volumes_lst: np.ndarray,
         volumes_selected_lst: np.ndarray,
+        reference_cell: np.ndarray | None = None,
+        reference_volume: float | None = None,
     ):
         """
         Initialize the QuasiHarmonicThermalProperties object.
@@ -279,7 +289,15 @@ class QuasiHarmonicThermalProperties:
             strain_lst (np.ndarray): Array of strains.
             volumes_lst (np.ndarray): Array of volumes.
             volumes_selected_lst (np.ndarray): Array of selected volumes.
+            reference_cell (np.ndarray, optional): Unit cell the equilibrium cells are derived from by isotropic
+                scaling. Required to compute the cells.
+            reference_volume (float, optional): Volume of the reference cell. Defaults to the determinant of
+                reference_cell.
         """
+        self._reference_cell = reference_cell
+        if reference_cell is not None and reference_volume is None:
+            reference_volume = abs(float(np.linalg.det(reference_cell)))
+        self._reference_volume = reference_volume
         self._temperatures = temperatures
         self._thermal_properties_dict = thermal_properties_dict
         self._strain_lst = strain_lst
@@ -307,6 +325,7 @@ class QuasiHarmonicThermalProperties:
                         ]
                     ).T,
                     self._volumes_selected_lst,
+                    strict=False,
                 )
             ]
         )
@@ -356,14 +375,33 @@ class QuasiHarmonicThermalProperties:
         """
         return self._volumes_selected_lst
 
+    def cells(self) -> np.ndarray:
+        """
+        Get the array of equilibrium cells. The quasi-harmonic approximation samples isotropic volume strains,
+        so the cells are obtained by isotropically scaling the reference cell to the equilibrium volumes.
+
+        Returns:
+            np.ndarray: Array of cells with shape (n_temperatures, 3, 3).
+        """
+        if self._reference_cell is None or self._reference_volume is None:
+            raise ValueError(
+                "The cells can only be calculated when a reference_cell is provided."
+            )
+        return np.array(
+            [
+                self._reference_cell * (vol / self._reference_volume) ** (1.0 / 3.0)
+                for vol in self._volumes_selected_lst
+            ]
+        )
+
 
 def get_tasks_for_quasi_harmonic_approximation(
     structure: Atoms,
-    vol_range: Optional[float] = None,
-    num_points: Optional[int] = None,
-    strain_lst: Optional[list[float]] = None,
+    vol_range: float | None = None,
+    num_points: int | None = None,
+    strain_lst: list[float] | None = None,
     displacement: float = 0.01,
-    number_of_snapshots: Optional[int] = None,
+    number_of_snapshots: int | None = None,
     interaction_range: float = 10.0,
 ) -> tuple[dict[str, dict[Any, Atoms]], dict[str, Any]]:
     """
@@ -430,7 +468,7 @@ def analyse_results_for_quasi_harmonic_approximation(
     qh_dict: dict | None,
     output_dict: dict,
     dos_mesh: int = 20,
-    number_of_snapshots: Optional[int] = None,
+    number_of_snapshots: int | None = None,
     output_keys: tuple[str, ...] = ("force_constants", "mesh_dict"),
 ) -> tuple[dict, dict]:
     """
@@ -477,8 +515,8 @@ class QuasiHarmonicWorkflow(EnergyVolumeCurveWorkflow):
         interaction_range: float = 10.0,
         displacement: float = 0.01,
         dos_mesh: int = 20,
-        primitive_matrix: Optional[np.ndarray] = None,
-        number_of_snapshots: Optional[int] = None,
+        primitive_matrix: np.ndarray | None = None,
+        number_of_snapshots: int | None = None,
     ):
         """
         Initialize the QuasiHarmonicWorkflow.
@@ -564,13 +602,13 @@ class QuasiHarmonicWorkflow(EnergyVolumeCurveWorkflow):
         t_min: float = 1.0,
         t_max: float = 1500.0,
         t_step: float = 50.0,
-        temperatures: Optional[np.ndarray] = None,
+        temperatures: np.ndarray | None = None,
         constant_volume: bool = False,
         output_keys: tuple[str, ...] = OutputThermodynamic.keys(),
         *,
-        cutoff_frequency: Optional[float] = None,
+        cutoff_frequency: float | None = None,
         pretend_real: bool = False,
-        band_indices: Optional[np.ndarray] = None,
+        band_indices: np.ndarray | None = None,
         is_projection: bool = False,
         quantum_mechanical: bool = True,
     ) -> dict:

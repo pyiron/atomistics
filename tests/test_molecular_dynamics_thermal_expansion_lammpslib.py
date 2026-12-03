@@ -74,6 +74,14 @@ class TestMolecularDynamicsThermalExpansion(unittest.TestCase):
         self.assertTrue(all(np.array(results_dict["temperatures"]) < 600))
         self.assertTrue(all(np.array(results_dict["temperatures"]) > 0))
         self.assertTrue(results_dict["volumes"][0] < results_dict["volumes"][-1])
+        self.assertEqual(
+            results_dict["cells"].shape, (len(results_dict["temperatures"]), 3, 3)
+        )
+        self.assertTrue(
+            np.allclose(
+                np.abs(np.linalg.det(results_dict["cells"])), results_dict["volumes"]
+            )
+        )
 
     def test_calc_thermal_expansion_using_calc_couplexyz(self):
         structure = bulk("Al", cubic=True)
@@ -102,6 +110,14 @@ class TestMolecularDynamicsThermalExpansion(unittest.TestCase):
         self.assertTrue(all(np.array(results_dict["temperatures"]) < 600))
         self.assertTrue(all(np.array(results_dict["temperatures"]) > 0))
         self.assertTrue(results_dict["volumes"][0] < results_dict["volumes"][-1])
+        self.assertEqual(
+            results_dict["cells"].shape, (len(results_dict["temperatures"]), 3, 3)
+        )
+        self.assertTrue(
+            np.allclose(
+                np.abs(np.linalg.det(results_dict["cells"])), results_dict["volumes"]
+            )
+        )
 
     def test_calc_thermal_expansion_using_ase(self):
         structure = bulk("Al", cubic=True)
@@ -127,3 +143,11 @@ class TestMolecularDynamicsThermalExpansion(unittest.TestCase):
         self.assertTrue(all(np.array(results_dict["temperatures"]) < 600))
         self.assertTrue(all(np.array(results_dict["temperatures"]) > 0))
         self.assertTrue(results_dict["volumes"][0] < results_dict["volumes"][-1])
+        self.assertEqual(
+            results_dict["cells"].shape, (len(results_dict["temperatures"]), 3, 3)
+        )
+        self.assertTrue(
+            np.allclose(
+                np.abs(np.linalg.det(results_dict["cells"])), results_dict["volumes"]
+            )
+        )

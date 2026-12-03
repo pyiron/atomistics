@@ -8,18 +8,18 @@ dependencies:
 - myst-parser
 - ase =3.29.0
 - coverage
-- numpy =2.4.6
-- scipy =1.17.1
-- spglib =2.7.0
-- phonopy =4.4.0
-- structuretoolkit =0.0.45
-- seekpath =2.2.1
+- numpy =2.5.5
+- scipy =1.18.1
+- spglib =2.8.0
+- phonopy =4.11.0
+- structuretoolkit =0.1.1
+- seekpath =2.2.2
 - lammps =2025.07.22
-- pandas =3.0.5
-- pylammpsmpi =0.5.0
+- pandas =3.1.1
+- pylammpsmpi =0.6.0
 - jinja2 =3.1.6
 - jupyter-book =1.0.0
-- lammpsparser =0.0.8
-- vaspparser =0.0.8
-- hatchling =1.31.0
+- lammpsparser =0.1.3
+- vaspparser =0.2.0
+- hatchling =1.33.0
 - hatch-vcs =0.5.0

@@ -9,10 +9,13 @@ def ase_to_spglib(structure: Atoms) -> tuple:
     (basis vectors, atomic points, types). The implementation here follows
     the doc from this page: https://github.com/spglib/spglib/pull/386/files
 
+    spglib expects the lattice vectors as rows of the cell matrix, which is
+    the same convention as used by ASE, so the cell must not be transposed.
+
     TODO: Optional vectors should be available.
     """
     return (
-        np.array(structure.get_cell().T, dtype="double", order="C"),
+        np.array(structure.get_cell()[:], dtype="double", order="C"),
         np.array(structure.get_scaled_positions(), dtype="double", order="C"),
         np.array(structure.get_atomic_numbers(), dtype="intc"),
     )
@@ -31,7 +34,7 @@ def find_symmetry_group_number(struct: Atoms) -> int:
     dataset = spglib.get_symmetry_dataset(cell=ase_to_spglib(struct))
     if dataset is None:
         raise ValueError("Unable to determine symmetry dataset.")
-    SGN = dataset["number"]
+    SGN = dataset.number
     return SGN
 
 
@@ -316,9 +319,7 @@ def get_C_from_A2(A2: np.ndarray, LC: str) -> np.ndarray:
             + 0.5 * (A2[5] + A2[7] + A2[8] + A2[9] - A2[12])
         )
         C[1, 1] = 2.0 * A2[8]
-        C[1, 2] = (
-            -4.0 * (2.0 * A2[1] + A2[2]) / 3.0 + 2.0 * A2[5] + A2[8] + A2[9] + A2[12]
-        )
+        C[1, 2] = -4.0 * (2.0 * A2[1] + A2[2]) / 3.0 + 2.0 * A2[5] + A2[8] + A2[9]
         C[1, 5] = (
             -1.0 * A2[0] / 6.0
             - 2.0 * (A2[1] + A2[2]) / 3.0

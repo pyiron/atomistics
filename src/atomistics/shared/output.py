@@ -84,10 +84,12 @@ class OutputThermalExpansion(Output):
     Attributes:
         temperatures (OutputCallable): Callable returning the list of temperatures in K.
         volumes (OutputCallable): Callable returning the equilibrium volumes at each temperature in Å³.
+        cells (OutputCallable): Callable returning the equilibrium simulation cells at each temperature in Å.
     """
 
     temperatures: OutputCallable
     volumes: OutputCallable
+    cells: OutputCallable
 
 
 @dataclasses.dataclass

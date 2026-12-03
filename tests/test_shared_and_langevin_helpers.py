@@ -67,18 +67,22 @@ class TestSharedHelpers(unittest.TestCase):
     def test_thermal_expansion_properties_and_output(self):
         temperatures = np.array([100.0, 200.0])
         volumes = np.array([10.0, 11.0])
+        cells = np.array([np.eye(3) * v ** (1 / 3) for v in volumes])
         thermal = ThermalExpansionProperties(
-            temperatures_lst=temperatures, volumes_lst=volumes
+            temperatures_lst=temperatures, volumes_lst=volumes, cells_lst=cells
         )
         self.assertTrue(np.array_equal(thermal.temperatures(), temperatures))
         self.assertTrue(np.array_equal(thermal.volumes(), volumes))
+        self.assertTrue(np.array_equal(thermal.cells(), cells))
         output = get_thermal_expansion_output(
             temperatures_lst=temperatures,
             volumes_lst=volumes,
-            output_keys=("temperatures", "volumes"),
+            cells_lst=cells,
+            output_keys=("temperatures", "volumes", "cells"),
         )
         self.assertTrue(np.array_equal(output["temperatures"], temperatures))
         self.assertTrue(np.array_equal(output["volumes"], volumes))
+        self.assertTrue(np.array_equal(output["cells"], cells))
 
     def test_get_tqdm_iterator_without_tqdm(self):
         lst = [1, 2, 3]
