@@ -1,12 +1,12 @@
 channels:
 - conda-forge
 dependencies:
-- ase =3.29.0
-- numpy =2.5.3
+- ase =3.30.0
+- numpy =2.5.5
 - scipy =1.18.1
 - spglib =2.8.0
 - phonopy =4.11.0
-- structuretoolkit =0.1.0
+- structuretoolkit =0.1.1
 - seekpath =2.2.2
 - gpaw =26.11.0
 - lammps =2025.07.22
@@ -15,7 +15,7 @@ dependencies:
 - jinja2 =3.1.6
 - dynaphopy =1.19.0
 - tqdm =4.70.1
-- lammpsparser =0.1.2
-- vaspparser =0.1.2
+- lammpsparser =0.1.3
+- vaspparser =0.2.0
 - hatchling =1.33.0
 - hatch-vcs =0.5.0
