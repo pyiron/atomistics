@@ -1,13 +1,26 @@
 from ase.build import bulk
 from ase.calculators.emt import EMT
 from ase.optimize import LBFGS
-from phonopy.units import VaspToTHz
+import numpy as np
 import unittest
 
 from atomistics.calculators import evaluate_with_ase
-from atomistics.workflows import QuasiHarmonicWorkflow, optimize_volume
+
+try:
+    from atomistics.workflows import (
+        get_tasks_for_quasi_harmonic_approximation,
+        get_thermal_properties_for_quasi_harmonic_approximation,
+        analyse_results_for_quasi_harmonic_approximation,
+        optimize_volume,
+    )
+    skip_phonopy_test = False
+except ImportError:
+    skip_phonopy_test = True
 
 
+@unittest.skipIf(
+    skip_phonopy_test, "Phonopy is not installed, so the Phonopy tests are skipped."
+)
 class TestPhonons(unittest.TestCase):
     def test_calc_phonons(self):
         structure = bulk("Al", cubic=True)
@@ -18,26 +31,36 @@ class TestPhonons(unittest.TestCase):
             ase_optimizer=LBFGS,
             ase_optimizer_kwargs={"fmax": 0.000001},
         )
-        workflow = QuasiHarmonicWorkflow(
+        task_dict, qh_dict = get_tasks_for_quasi_harmonic_approximation(
             structure=result_dict["structure_with_optimized_volume"],
             num_points=11,
             vol_range=0.10,
             interaction_range=10,
-            factor=VaspToTHz,
             displacement=0.01,
-            dos_mesh=20,
-            primitive_matrix=None,
             number_of_snapshots=None,
         )
-        task_dict = workflow.generate_structures()
         result_dict = evaluate_with_ase(task_dict=task_dict, ase_calculator=EMT())
-        eng_internal_dict, phonopy_collect_dict = workflow.analyse_structures(
-            output_dict=result_dict
+        eng_internal_dict, phonopy_collect_dict = analyse_results_for_quasi_harmonic_approximation(
+            output_dict=result_dict,
+            qh_dict=qh_dict,
         )
-        tp_collect_dict = workflow.get_thermal_properties(
-            t_min=1, t_max=1500, t_step=50, temperatures=None
+        tp_collect_dict = get_thermal_properties_for_quasi_harmonic_approximation(
+            eng_internal_dict=eng_internal_dict,
+            task_dict=task_dict,
+            qh_dict=qh_dict,
+            fit_type="polynomial",
+            fit_order=3,
+            t_min=1,
+            t_max=1500,
+            t_step=50,
+            temperatures=None,
         )
-        thermal_properties_dict = workflow.get_thermal_properties(
+        thermal_properties_dict = get_thermal_properties_for_quasi_harmonic_approximation(
+            eng_internal_dict=eng_internal_dict,
+            task_dict=task_dict,
+            qh_dict=qh_dict,
+            fit_type="polynomial",
+            fit_order=3,
             temperatures=[100, 1000],
             output_keys=["free_energy", "temperatures", "volumes"],
             quantum_mechanical=True,
@@ -46,20 +69,68 @@ class TestPhonons(unittest.TestCase):
             thermal_properties_dict["temperatures"],
             thermal_properties_dict["volumes"],
         )
-        thermal_properties_dict = workflow.get_thermal_properties(
+        thermal_properties_dict = get_thermal_properties_for_quasi_harmonic_approximation(
+            eng_internal_dict=eng_internal_dict,
+            task_dict=task_dict,
+            qh_dict=qh_dict,
+            fit_type="polynomial",
+            fit_order=3,
             temperatures=[100, 1000],
             output_keys=["free_energy", "temperatures", "volumes"],
             quantum_mechanical=False,
         )
-        temperatures_qh_cl, volumes_qh_cl = (
+        temperatures_qh_cl, volumes_qh_cl, cells_qh_cl = (
             thermal_properties_dict["temperatures"],
             thermal_properties_dict["volumes"],
+            thermal_properties_dict["cells"],
         )
         self.assertEqual(len(eng_internal_dict.keys()), 11)
-        self.assertEqual(len(tp_collect_dict.keys()), 5)
+        self.assertEqual(len(tp_collect_dict.keys()), 6)
         self.assertEqual(len(temperatures_qh_qm), 2)
         self.assertEqual(len(volumes_qh_qm), 2)
         self.assertTrue(volumes_qh_qm[0] < volumes_qh_qm[-1])
         self.assertEqual(len(temperatures_qh_cl), 2)
         self.assertEqual(len(volumes_qh_cl), 2)
         self.assertTrue(volumes_qh_cl[0] < volumes_qh_cl[-1])
+        for cells, volumes in [
+            (tp_collect_dict["cells"], tp_collect_dict["volumes"]),
+            (cells_qh_cl, volumes_qh_cl),
+        ]:
+            self.assertEqual(cells.shape, (len(volumes), 3, 3))
+            self.assertTrue(np.allclose(np.linalg.det(cells), volumes))
+            # the quasi-harmonic approximation strains isotropically
+            reference = qh_dict["phonopy_dict"][1.0].unitcell
+            for cell, volume in zip(cells, volumes):
+                self.assertTrue(
+                    np.allclose(
+                        cell * (reference.volume / volume) ** (1 / 3),
+                        reference.cell,
+                    )
+                )
+
+
+@unittest.skipIf(
+    skip_phonopy_test, "Phonopy is not installed, so the Phonopy tests are skipped."
+)
+class TestQuasiHarmonicThermalPropertiesCells(unittest.TestCase):
+    def _get_properties(self, **kwargs):
+        from atomistics.workflows.quasiharmonic import QuasiHarmonicThermalProperties
+
+        return QuasiHarmonicThermalProperties(
+            temperatures=np.array([100.0, 200.0]),
+            thermal_properties_dict={},
+            strain_lst=np.array([1.0]),
+            volumes_lst=np.array([8.0]),
+            volumes_selected_lst=np.array([8.0, 27.0]),
+            **kwargs,
+        )
+
+    def test_cells_from_reference_cell(self):
+        qhp = self._get_properties(reference_cell=np.eye(3) * 2.0)
+        cells = qhp.cells()
+        self.assertTrue(np.allclose(cells[0], np.eye(3) * 2.0))
+        self.assertTrue(np.allclose(cells[1], np.eye(3) * 3.0))
+
+    def test_cells_without_reference_cell(self):
+        with self.assertRaises(ValueError):
+            self._get_properties().cells()

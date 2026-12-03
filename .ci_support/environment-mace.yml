@@ -1,5 +1,8 @@
 channels:
 - conda-forge
 dependencies:
-- pymace =0.3.6
+- pymace =0.3.12
 - pytorch =2.5.1
+- phonopy =4.11.0
+- structuretoolkit =0.1.0
+- seekpath =2.2.2

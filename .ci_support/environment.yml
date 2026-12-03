@@ -1,18 +1,20 @@
 channels:
 - conda-forge
 dependencies:
-- ase =3.24.0
+- ase =3.29.0
 - coverage
-- lxml =5.3.1
-- mendeleev =0.19.0
-- numpy =1.26.4
-- pandas =2.2.3
-- phonopy =2.38.0
-- requests =2.32.3
-- scipy =1.15.2
-- seekpath =2.1.0
-- spglib =2.6.0
-- structuretoolkit =0.0.31
-- sphinx_parser =0.0.1
-- tqdm =4.67.1
-- pyiron_vasp =0.2.4
+- lxml =6.2.0
+- mendeleev =1.4.0
+- numpy =2.5.3
+- pandas =3.1.1
+- phonopy =4.11.0
+- requests =2.34.2
+- scipy =1.18.1
+- seekpath =2.2.2
+- spglib =2.8.0
+- sphinx_parser =0.1.11
+- structuretoolkit =0.1.0
+- tqdm =4.70.1
+- vaspparser =0.1.2
+- hatchling =1.33.0
+- hatch-vcs =0.5.0

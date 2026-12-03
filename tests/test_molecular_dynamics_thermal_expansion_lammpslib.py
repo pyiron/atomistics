@@ -11,10 +11,10 @@ from atomistics.calculators import calc_molecular_dynamics_thermal_expansion_wit
 
 
 try:
+    from lammpsparser import get_potential_by_name
     from atomistics.calculators import (
         calc_molecular_dynamics_thermal_expansion_with_lammpslib,
         evaluate_with_lammpslib,
-        get_potential_by_name,
     )
 
     skip_lammps_test = False
@@ -74,6 +74,50 @@ class TestMolecularDynamicsThermalExpansion(unittest.TestCase):
         self.assertTrue(all(np.array(results_dict["temperatures"]) < 600))
         self.assertTrue(all(np.array(results_dict["temperatures"]) > 0))
         self.assertTrue(results_dict["volumes"][0] < results_dict["volumes"][-1])
+        self.assertEqual(
+            results_dict["cells"].shape, (len(results_dict["temperatures"]), 3, 3)
+        )
+        self.assertTrue(
+            np.allclose(
+                np.abs(np.linalg.det(results_dict["cells"])), results_dict["volumes"]
+            )
+        )
+
+    def test_calc_thermal_expansion_using_calc_couplexyz(self):
+        structure = bulk("Al", cubic=True)
+        df_pot_selected = get_potential_by_name(
+            potential_name="1999--Mishin-Y--Al--LAMMPS--ipr1",
+            resource_path=os.path.join(os.path.dirname(__file__), "static", "lammps"),
+        )
+        results_dict = calc_molecular_dynamics_thermal_expansion_with_lammpslib(
+            structure=structure,
+            potential_dataframe=df_pot_selected,
+            Tstart=50,
+            Tstop=500,
+            Tstep=50,
+            Tdamp=0.1,
+            run=100,
+            thermo=100,
+            timestep=0.001,
+            Pstart=0.0,
+            Pstop=0.0,
+            Pdamp=1.0,
+            seed=4928459,
+            dist="gaussian",
+            lmp=None,
+            couple_xyz=True,
+        )
+        self.assertTrue(all(np.array(results_dict["temperatures"]) < 600))
+        self.assertTrue(all(np.array(results_dict["temperatures"]) > 0))
+        self.assertTrue(results_dict["volumes"][0] < results_dict["volumes"][-1])
+        self.assertEqual(
+            results_dict["cells"].shape, (len(results_dict["temperatures"]), 3, 3)
+        )
+        self.assertTrue(
+            np.allclose(
+                np.abs(np.linalg.det(results_dict["cells"])), results_dict["volumes"]
+            )
+        )
 
     def test_calc_thermal_expansion_using_ase(self):
         structure = bulk("Al", cubic=True)
@@ -94,7 +138,16 @@ class TestMolecularDynamicsThermalExpansion(unittest.TestCase):
             ttime=100 * units.fs,
             pfactor=2e6 * units.GPa * (units.fs**2),
             externalstress=np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0]) * units.bar,
+            seed=4928459,
         )
         self.assertTrue(all(np.array(results_dict["temperatures"]) < 600))
         self.assertTrue(all(np.array(results_dict["temperatures"]) > 0))
         self.assertTrue(results_dict["volumes"][0] < results_dict["volumes"][-1])
+        self.assertEqual(
+            results_dict["cells"].shape, (len(results_dict["temperatures"]), 3, 3)
+        )
+        self.assertTrue(
+            np.allclose(
+                np.abs(np.linalg.det(results_dict["cells"])), results_dict["volumes"]
+            )
+        )
