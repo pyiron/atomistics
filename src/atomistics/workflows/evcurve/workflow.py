@@ -133,4 +133,6 @@ class EnergyVolumeCurveWorkflow(Workflow):
             temperatures=temperatures,
             constant_volume=constant_volume,
             output_keys=output_keys,
+            structure=self.structure,
+            axes=self.axes,
         )

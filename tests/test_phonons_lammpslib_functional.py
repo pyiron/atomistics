@@ -3,6 +3,8 @@ import os
 from ase.build import bulk
 import unittest
 
+import numpy as np
+
 try:
     from atomistics.workflows import (
         get_hesse_matrix,
@@ -98,6 +100,12 @@ class TestPhonons(unittest.TestCase):
         self.assertTrue(thermal_dict["volumes"][-1] > 66.4)
         self.assertTrue(thermal_dict["volumes"][0] < 66.5)
         self.assertTrue(thermal_dict["volumes"][0] > 66.4)
+        self.assertEqual(
+            thermal_dict["cells"].shape, (len(thermal_dict["temperatures"]), 3, 3)
+        )
+        self.assertTrue(
+            np.allclose(np.linalg.det(thermal_dict["cells"]), thermal_dict["volumes"])
+        )
         thermal_dict = get_thermal_properties_for_harmonic_approximation(
             phonopy=phonopy_obj,
             t_min=1,

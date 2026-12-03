@@ -167,7 +167,7 @@ def lammps_thermal_expansion_loop(
 
     Initialises a LAMMPS simulation once using ``init_str`` and then iterates through
     ``temperature_lst``, running ``run`` steps at each temperature via ``run_str``.
-    The equilibrium volume and temperature are recorded after each segment.
+    The equilibrium volume, cell and temperature are recorded after each segment.
 
     Args:
         structure (Atoms): The input structure.
@@ -190,7 +190,7 @@ def lammps_thermal_expansion_loop(
         **kwargs: Additional keyword arguments forwarded to ``lammps_run``.
 
     Returns:
-        dict: Thermal expansion output quantities (temperatures and volumes) keyed by name.
+        dict: Thermal expansion output quantities (temperatures, volumes and cells) keyed by name.
     """
     lmp_instance = lammps_run(
         structure=structure,
@@ -207,7 +207,7 @@ def lammps_thermal_expansion_loop(
         **kwargs,
     )
 
-    volume_md_lst, temperature_md_lst = [], []
+    volume_md_lst, temperature_md_lst, cell_md_lst = [], [], []
     for temp in get_tqdm_iterator(temperature_lst):
         run_str_rendered = Template(run_str).render(
             run=run,
@@ -221,11 +221,13 @@ def lammps_thermal_expansion_loop(
         for line in run_str_rendered.split("\n"):
             lmp_instance.interactive_lib_command(line)
         volume_md_lst.append(lmp_instance.interactive_volume_getter())
+        cell_md_lst.append(np.array(lmp_instance.interactive_cells_getter()))
         temperature_md_lst.append(lmp_instance.interactive_temperatures_getter())
     lammps_shutdown(lmp_instance=lmp_instance, close_instance=lmp is None)
     return get_thermal_expansion_output(
         temperatures_lst=np.array(temperature_md_lst),
         volumes_lst=np.array(volume_md_lst),
+        cells_lst=np.array(cell_md_lst),
         output_keys=output_keys,
     )
 
