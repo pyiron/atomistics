@@ -1,7 +1,7 @@
 channels:
 - conda-forge
 dependencies:
-- grace-tensorpotential =0.6.1
+- grace-tensorpotential =0.6.2.2
 - phonopy =4.11.0
 - structuretoolkit =0.1.0
 - seekpath =2.2.2
