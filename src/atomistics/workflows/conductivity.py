@@ -1,3 +1,5 @@
+"""Phono3py workflow for thermal conductivity calculations."""
+
 from typing import Optional
 
 import numpy as np
