@@ -1,14 +1,14 @@
 import os
 
 from ase.build import bulk
-from phonopy.units import VaspToTHz
 import unittest
 
 from atomistics.workflows import optimize_positions_and_volume
-from atomistics.workflows.phonons.workflow import PhonopyWorkflow
 
 try:
-    from atomistics.calculators import evaluate_with_lammpslib, get_potential_by_name
+    from lammpsparser import get_potential_by_name
+    from atomistics.workflows.phonons.workflow import PhonopyWorkflow
+    from atomistics.calculators import evaluate_with_lammpslib
 
     skip_lammps_test = False
 except ImportError:
@@ -33,7 +33,6 @@ class TestPhonons(unittest.TestCase):
         workflow = PhonopyWorkflow(
             structure=result_dict["structure_with_optimized_positions_and_volume"],
             interaction_range=10,
-            factor=VaspToTHz,
             displacement=0.01,
             dos_mesh=20,
             primitive_matrix=None,

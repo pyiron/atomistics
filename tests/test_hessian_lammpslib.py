@@ -1,25 +1,22 @@
 import os
 
 from ase.build import bulk
-from phonopy.units import VaspToTHz
 import unittest
 
 from atomistics.calculators import evaluate_with_hessian
-from atomistics.workflows import (
-    optimize_positions_and_volume,
-    LangevinWorkflow,
-    get_hesse_matrix,
-    get_tasks_for_harmonic_approximation,
-    analyse_results_for_harmonic_approximation,
-)
 
 
 try:
-    from pylammpsmpi import LammpsASELibrary
+    from atomistics.workflows import (
+        optimize_positions_and_volume,
+        LangevinWorkflow,
+        get_hesse_matrix,
+        get_tasks_for_harmonic_approximation,
+        analyse_results_for_harmonic_approximation,
+    )
+    from lammpsparser import get_potential_by_name
     from atomistics.calculators import (
         evaluate_with_lammpslib,
-        evaluate_with_lammpslib_library_interface,
-        get_potential_by_name,
     )
 
     skip_lammps_test = False
@@ -46,7 +43,6 @@ class TestLangevin(unittest.TestCase):
         task_dict, phonopy_obj = get_tasks_for_harmonic_approximation(
             structure=result_dict["structure_with_optimized_positions_and_volume"],
             interaction_range=10,
-            factor=VaspToTHz,
             displacement=0.01,
             primitive_matrix=None,
             number_of_snapshots=None,
@@ -65,6 +61,7 @@ class TestLangevin(unittest.TestCase):
             overheat_fraction=2.0,
             damping_timescale=100.0,
             time_step=1,
+            seed=4928459,
         )
         eng_pot_lst, eng_kin_lst = [], []
         for i in range(steps):

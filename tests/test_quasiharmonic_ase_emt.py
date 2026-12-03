@@ -1,18 +1,25 @@
 from ase.build import bulk
 from ase.calculators.emt import EMT
 from ase.optimize import LBFGS
-from phonopy.units import VaspToTHz
 import unittest
 
 from atomistics.calculators import evaluate_with_ase
-from atomistics.workflows import (
-    get_tasks_for_quasi_harmonic_approximation,
-    get_thermal_properties_for_quasi_harmonic_approximation,
-    analyse_results_for_quasi_harmonic_approximation,
-    optimize_volume,
+
+try:
+    from atomistics.workflows import (
+        get_tasks_for_quasi_harmonic_approximation,
+        get_thermal_properties_for_quasi_harmonic_approximation,
+        analyse_results_for_quasi_harmonic_approximation,
+        optimize_volume,
+    )
+    skip_phonopy_test = False
+except ImportError:
+    skip_phonopy_test = True
+
+
+@unittest.skipIf(
+    skip_phonopy_test, "Phonopy is not installed, so the Phonopy tests are skipped."
 )
-
-
 class TestPhonons(unittest.TestCase):
     def test_calc_phonons(self):
         structure = bulk("Al", cubic=True)
@@ -28,7 +35,6 @@ class TestPhonons(unittest.TestCase):
             num_points=11,
             vol_range=0.10,
             interaction_range=10,
-            factor=VaspToTHz,
             displacement=0.01,
             number_of_snapshots=None,
         )

@@ -1,17 +1,16 @@
 import os
 
 from ase.build import bulk
-from phonopy.units import VaspToTHz
 import unittest
 
-from atomistics.workflows import (
-    get_tasks_for_quasi_harmonic_approximation,
-    analyse_results_for_quasi_harmonic_approximation,
-    get_thermal_properties_for_quasi_harmonic_approximation,
-)
-
 try:
-    from atomistics.calculators import evaluate_with_lammpslib, get_potential_by_name
+    from lammpsparser import get_potential_by_name
+    from atomistics.calculators import evaluate_with_lammpslib
+    from atomistics.workflows import (
+        get_tasks_for_quasi_harmonic_approximation,
+        analyse_results_for_quasi_harmonic_approximation,
+        get_thermal_properties_for_quasi_harmonic_approximation,
+    )
 
     skip_lammps_test = False
 except ImportError:
@@ -40,7 +39,6 @@ class TestPhonons(unittest.TestCase):
             displacement=0.01,
             number_of_snapshots=None,
             interaction_range=10,
-            factor=VaspToTHz,
         )
         result_dict = evaluate_with_lammpslib(
             task_dict=task_dict,

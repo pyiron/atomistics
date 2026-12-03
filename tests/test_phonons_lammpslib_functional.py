@@ -1,18 +1,17 @@
 import os
 
 from ase.build import bulk
-from phonopy.units import VaspToTHz
 import unittest
 
-from atomistics.workflows import (
-    get_hesse_matrix,
-    get_thermal_properties_for_harmonic_approximation,
-    get_tasks_for_harmonic_approximation,
-    analyse_results_for_harmonic_approximation,
-)
-
 try:
-    from atomistics.calculators import evaluate_with_lammpslib, get_potential_by_name
+    from atomistics.workflows import (
+        get_hesse_matrix,
+        get_thermal_properties_for_harmonic_approximation,
+        get_tasks_for_harmonic_approximation,
+        analyse_results_for_harmonic_approximation,
+    )
+    from lammpsparser import get_potential_by_name
+    from atomistics.calculators import evaluate_with_lammpslib
 
     skip_lammps_test = False
 except ImportError:
@@ -39,7 +38,6 @@ class TestPhonons(unittest.TestCase):
             number_of_snapshots=None,
             displacement=0.01,
             interaction_range=10.0,
-            factor=VaspToTHz,
         )
         result_dict = evaluate_with_lammpslib(
             task_dict=task_dict,
