@@ -16,6 +16,11 @@ except ImportError:
     "Phono3py and its dependencies are not installed, so these tests are skipped.",
 )
 class TestConductivityWorkflow(unittest.TestCase):
+    def test_analysis_requires_generated_structures(self):
+        workflow = conductivity.ConductivityWorkflow(structure=Mock())
+        with self.assertRaisesRegex(ValueError, "generate_structures"):
+            workflow.analyse_structures([])
+
     def test_generate_structures_helper(self):
         structure = Mock()
         structure.cell.array = np.diag([4.0, 4.0, 4.0])

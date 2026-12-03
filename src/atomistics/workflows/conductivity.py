@@ -1,7 +1,5 @@
 """Phono3py workflow for thermal conductivity calculations."""
 
-from typing import Optional
-
 import numpy as np
 import structuretoolkit
 from ase.atoms import Atoms
@@ -120,11 +118,12 @@ class ConductivityWorkflow(Workflow):
         self._make_r0_average = make_r0_average
         self._symprec = symprec
         self._log_level = log_level
-        self._supercell_count = None
+        self._supercell_count: int | None = None
         self._phonocell_count = None
         self._phono = None
 
-    def generate_structures(self) -> dict:
+    # This workflow exchanges ordered lists rather than the base class's dictionaries.
+    def generate_structures(self) -> list[dict]:  # type: ignore[override]
         task_dict_lst, supercell_count, phonocell_count, phono = (
             generate_structures_helper(
                 structure=self._structure,
@@ -148,7 +147,9 @@ class ConductivityWorkflow(Workflow):
         self._phono = phono
         return task_dict_lst
 
-    def analyse_structures(self, forces_lst: list) -> dict:
+    def analyse_structures(self, forces_lst: list) -> dict:  # type: ignore[override]
+        if self._supercell_count is None or self._phono is None:
+            raise ValueError("Please call generate_structures() before analysis.")
         return analyse_structures_helper(
             phono=self._phono,
             forces_lst=forces_lst,
