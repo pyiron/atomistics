@@ -3,9 +3,11 @@ from typing import Optional, Union
 import numpy as np
 import scipy.constants
 import scipy.optimize
+from ase.atoms import Atoms
 
 from atomistics.shared.output import OutputThermodynamic
 from atomistics.workflows.evcurve.fit import interpolate_energy
+from atomistics.workflows.evcurve.helper import _strain_axes
 from atomistics.workflows.evcurve.thermo import get_thermo_bulk_model
 
 
@@ -20,6 +22,8 @@ class DebyeThermalProperties:
         temperatures: np.ndarray | None = None,
         constant_volume: bool = False,
         num_steps: int = 50,
+        structure: Atoms | None = None,
+        axes: tuple[str, str, str] = ("x", "y", "z"),
     ):
         """
         Initialize the DebyeThermalProperties class.
@@ -33,7 +37,12 @@ class DebyeThermalProperties:
         - temperatures (np.ndarray): The array of temperatures. If None, it will be generated based on t_min, t_max, and t_step. Default is None.
         - constant_volume (bool): Whether to calculate properties at constant volume. Default is False.
         - num_steps (int): The number of steps for volume interpolation. Default is 50.
+        - structure (Atoms): The reference structure of the energy volume curve, required to calculate the cells.
+          Default is None.
+        - axes (tuple[str]): The axes along which the volume was varied. Default is ("x", "y", "z").
         """
+        self._structure = structure
+        self._axes = axes
         if temperatures is None:
             temperatures = np.arange(t_min, t_max + t_step, t_step)
         self._temperatures = temperatures
@@ -119,6 +128,30 @@ class DebyeThermalProperties:
             return self._pes.get_minimum_energy_path()
         else:
             return np.array([self._pes.volumes[0]] * len(self._temperatures))
+
+    def cells(self) -> np.ndarray:
+        """
+        Get the array of cells, obtained by straining the reference structure along the selected axes to the
+        equilibrium volume at each temperature.
+
+        Returns:
+        - np.ndarray: The array of cells with shape (n_temperatures, 3, 3).
+        """
+        if self._structure is None:
+            raise ValueError(
+                "The cells can only be calculated when the reference structure is provided."
+            )
+        volume_ref = self._structure.get_volume()
+        return np.array(
+            [
+                _strain_axes(
+                    structure=self._structure,
+                    volume_strain=vol / volume_ref - 1.0,
+                    axes=self._axes,
+                ).cell.array
+                for vol in self.volumes()
+            ]
+        )
 
 
 def _debye_kernel(xi: np.ndarray) -> np.ndarray:
@@ -385,7 +418,9 @@ def get_thermal_properties_for_energy_volume_curve(
     temperatures: np.ndarray | None = None,
     constant_volume: bool = False,
     num_steps: int = 50,
-    output_keys: tuple = OutputThermodynamic.keys(),
+    output_keys: tuple | None = None,
+    structure: Atoms | None = None,
+    axes: tuple[str, str, str] = ("x", "y", "z"),
 ) -> dict:
     """
     Calculate the thermal properties based on the Debye model.
@@ -399,7 +434,11 @@ def get_thermal_properties_for_energy_volume_curve(
     - temperatures (np.ndarray): The array of temperatures. If None, it will be generated based on t_min, t_max, and t_step.
     - constant_volume (bool): Whether to calculate the properties at constant volume. Default is False.
     - num_steps (int): The number of steps for volume interpolation. Default is 50.
-    - output_keys (tuple): The keys of the output properties to include in the result. Default is OutputThermodynamic.keys().
+    - output_keys (tuple): The keys of the output properties to include in the result. Default is
+      OutputThermodynamic.keys(), without "cells" when no structure is provided.
+    - structure (Atoms): The reference structure of the energy volume curve, required to calculate the cells.
+      Default is None.
+    - axes (tuple[str]): The axes along which the volume was varied. Default is ("x", "y", "z").
 
     Returns:
     - dict: A dictionary containing the calculated thermal properties.
@@ -413,7 +452,15 @@ def get_thermal_properties_for_energy_volume_curve(
         temperatures=temperatures,
         constant_volume=constant_volume,
         num_steps=num_steps,
+        structure=structure,
+        axes=axes,
     )
+    if output_keys is None:
+        output_keys = tuple(
+            k
+            for k in OutputThermodynamic.keys()
+            if structure is not None or k != "cells"
+        )
     return OutputThermodynamic(
         **{k: getattr(debye_model, k) for k in OutputThermodynamic.keys()}
     ).get(output_keys=output_keys)

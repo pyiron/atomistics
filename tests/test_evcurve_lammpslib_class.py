@@ -3,6 +3,8 @@ import os
 from ase.build import bulk
 import unittest
 
+import numpy as np
+
 from atomistics.workflows import optimize_positions_and_volume
 from atomistics.workflows.evcurve.workflow import EnergyVolumeCurveWorkflow
 
@@ -46,11 +48,15 @@ class TestEvCurve(unittest.TestCase):
         )
         fit_dict = workflow.analyse_structures(output_dict=result_dict)
         thermal_properties_dict = workflow.get_thermal_properties(
-            temperatures=[100, 1000], output_keys=["temperatures", "volumes"]
+            temperatures=[100, 1000], output_keys=["temperatures", "volumes", "cells"]
         )
         temperatures_ev, volumes_ev = (
             thermal_properties_dict["temperatures"],
             thermal_properties_dict["volumes"],
+        )
+        self.assertEqual(thermal_properties_dict["cells"].shape, (2, 3, 3))
+        self.assertTrue(
+            np.allclose(np.linalg.det(thermal_properties_dict["cells"]), volumes_ev)
         )
         self.assertAlmostEqual(fit_dict["volume_eq"], 66.43019790724603)
         self.assertAlmostEqual(fit_dict["bulkmodul_eq"], 77.72501703646152)

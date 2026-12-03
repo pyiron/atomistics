@@ -1,6 +1,7 @@
 import unittest
 
 import numpy as np
+from ase.build import bulk
 
 from atomistics.workflows.evcurve.debye import (
     DebyeModel,
@@ -130,7 +131,64 @@ class TestDebyeThermalProperties(unittest.TestCase):
         self.assertEqual(volumes.shape, props.temperatures().shape)
 
 
+    def test_cells_require_structure(self):
+        props = DebyeThermalProperties(
+            fit_dict=self.fit_dict, masses=self.masses, num_steps=10
+        )
+        with self.assertRaises(ValueError):
+            props.cells()
+
+    def test_cells_match_volumes(self):
+        structure = bulk("Al", cubic=True)
+        for constant_volume in [False, True]:
+            props = DebyeThermalProperties(
+                fit_dict=self.fit_dict,
+                masses=self.masses,
+                num_steps=10,
+                constant_volume=constant_volume,
+                structure=structure,
+            )
+            cells = props.cells()
+            self.assertEqual(cells.shape, (len(props.temperatures()), 3, 3))
+            self.assertTrue(np.allclose(np.linalg.det(cells), props.volumes()))
+            # isotropic scaling of a cubic cell keeps it cubic
+            for cell in cells:
+                self.assertTrue(np.allclose(cell, np.eye(3) * cell[0, 0]))
+
+    def test_cells_strain_only_selected_axes(self):
+        structure = bulk("Al", cubic=True)
+        props = DebyeThermalProperties(
+            fit_dict=self.fit_dict,
+            masses=self.masses,
+            num_steps=10,
+            structure=structure,
+            axes=("z",),
+        )
+        cells = props.cells()
+        self.assertTrue(np.allclose(np.linalg.det(cells), props.volumes()))
+        self.assertTrue(np.allclose(cells[:, :2, :2], structure.cell.array[:2, :2]))
+
+
 class TestGetThermalPropertiesForEnergyVolumeCurve(unittest.TestCase):
+    def test_default_output_keys_without_structure(self):
+        result = get_thermal_properties_for_energy_volume_curve(
+            fit_dict=_fit_dict(), masses=[26.98] * 4, num_steps=10
+        )
+        self.assertEqual(
+            set(result.keys()),
+            {"temperatures", "volumes", "free_energy", "entropy", "heat_capacity"},
+        )
+
+    def test_default_output_keys_with_structure(self):
+        result = get_thermal_properties_for_energy_volume_curve(
+            fit_dict=_fit_dict(),
+            masses=[26.98] * 4,
+            num_steps=10,
+            structure=bulk("Al", cubic=True),
+        )
+        self.assertIn("cells", result.keys())
+        self.assertTrue(np.allclose(np.linalg.det(result["cells"]), result["volumes"]))
+
     def test_returns_requested_output_keys(self):
         result = get_thermal_properties_for_energy_volume_curve(
             fit_dict=_fit_dict(),

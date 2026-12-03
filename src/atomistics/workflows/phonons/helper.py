@@ -278,6 +278,19 @@ class PhonopyThermalProperties:
             * len(self._thermal_properties["temperatures"])
         )
 
+    def cells(self) -> np.ndarray:
+        """
+        Get the cells. In the harmonic approximation the cell is fixed, so the
+        unit cell is repeated for every temperature.
+
+        Returns:
+            np.ndarray: The cells with shape (n_temperatures, 3, 3).
+        """
+        return np.array(
+            [self._phonopy.unitcell.cell]
+            * len(self._thermal_properties["temperatures"])
+        )
+
 
 def restore_magmoms(
     structure_with_magmoms: Atoms,

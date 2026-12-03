@@ -147,13 +147,19 @@ def get_thermal_properties_for_quasi_harmonic_approximation(
     if (
         not quantum_mechanical
     ):  # heat capacity and entropy are not yet implemented for the classical approach.
-        output_keys = ("free_energy", "temperatures", "volumes")
+        output_keys = ("free_energy", "temperatures", "volumes", "cells")
+    phonopy_dict = qh_dict["phonopy_dict"]
+    reference_unitcell = phonopy_dict[
+        1.0 if 1.0 in phonopy_dict else next(iter(phonopy_dict))
+    ].unitcell
     qhp = QuasiHarmonicThermalProperties(
         temperatures=temperatures,
         thermal_properties_dict=tp_collect_dict,
         strain_lst=strain_lst,
         volumes_lst=volume_lst,
         volumes_selected_lst=np.array(vol_lst),
+        reference_cell=np.array(reference_unitcell.cell),
+        reference_volume=float(reference_unitcell.volume),
     )
     return OutputThermodynamic(
         **{k: getattr(qhp, k) for k in OutputThermodynamic.keys()}
@@ -271,6 +277,8 @@ class QuasiHarmonicThermalProperties:
         strain_lst: np.ndarray,
         volumes_lst: np.ndarray,
         volumes_selected_lst: np.ndarray,
+        reference_cell: np.ndarray | None = None,
+        reference_volume: float | None = None,
     ):
         """
         Initialize the QuasiHarmonicThermalProperties object.
@@ -281,7 +289,15 @@ class QuasiHarmonicThermalProperties:
             strain_lst (np.ndarray): Array of strains.
             volumes_lst (np.ndarray): Array of volumes.
             volumes_selected_lst (np.ndarray): Array of selected volumes.
+            reference_cell (np.ndarray, optional): Unit cell the equilibrium cells are derived from by isotropic
+                scaling. Required to compute the cells.
+            reference_volume (float, optional): Volume of the reference cell. Defaults to the determinant of
+                reference_cell.
         """
+        self._reference_cell = reference_cell
+        if reference_cell is not None and reference_volume is None:
+            reference_volume = abs(float(np.linalg.det(reference_cell)))
+        self._reference_volume = reference_volume
         self._temperatures = temperatures
         self._thermal_properties_dict = thermal_properties_dict
         self._strain_lst = strain_lst
@@ -358,6 +374,25 @@ class QuasiHarmonicThermalProperties:
             np.ndarray: Array of volumes.
         """
         return self._volumes_selected_lst
+
+    def cells(self) -> np.ndarray:
+        """
+        Get the array of equilibrium cells. The quasi-harmonic approximation samples isotropic volume strains,
+        so the cells are obtained by isotropically scaling the reference cell to the equilibrium volumes.
+
+        Returns:
+            np.ndarray: Array of cells with shape (n_temperatures, 3, 3).
+        """
+        if self._reference_cell is None or self._reference_volume is None:
+            raise ValueError(
+                "The cells can only be calculated when a reference_cell is provided."
+            )
+        return np.array(
+            [
+                self._reference_cell * (vol / self._reference_volume) ** (1.0 / 3.0)
+                for vol in self._volumes_selected_lst
+            ]
+        )
 
 
 def get_tasks_for_quasi_harmonic_approximation(

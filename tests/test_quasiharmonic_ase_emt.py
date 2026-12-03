@@ -1,6 +1,7 @@
 from ase.build import bulk
 from ase.calculators.emt import EMT
 from ase.optimize import LBFGS
+import numpy as np
 import unittest
 
 from atomistics.calculators import evaluate_with_ase
@@ -78,15 +79,58 @@ class TestPhonons(unittest.TestCase):
             output_keys=["free_energy", "temperatures", "volumes"],
             quantum_mechanical=False,
         )
-        temperatures_qh_cl, volumes_qh_cl = (
+        temperatures_qh_cl, volumes_qh_cl, cells_qh_cl = (
             thermal_properties_dict["temperatures"],
             thermal_properties_dict["volumes"],
+            thermal_properties_dict["cells"],
         )
         self.assertEqual(len(eng_internal_dict.keys()), 11)
-        self.assertEqual(len(tp_collect_dict.keys()), 5)
+        self.assertEqual(len(tp_collect_dict.keys()), 6)
         self.assertEqual(len(temperatures_qh_qm), 2)
         self.assertEqual(len(volumes_qh_qm), 2)
         self.assertTrue(volumes_qh_qm[0] < volumes_qh_qm[-1])
         self.assertEqual(len(temperatures_qh_cl), 2)
         self.assertEqual(len(volumes_qh_cl), 2)
         self.assertTrue(volumes_qh_cl[0] < volumes_qh_cl[-1])
+        for cells, volumes in [
+            (tp_collect_dict["cells"], tp_collect_dict["volumes"]),
+            (cells_qh_cl, volumes_qh_cl),
+        ]:
+            self.assertEqual(cells.shape, (len(volumes), 3, 3))
+            self.assertTrue(np.allclose(np.linalg.det(cells), volumes))
+            # the quasi-harmonic approximation strains isotropically
+            reference = qh_dict["phonopy_dict"][1.0].unitcell
+            for cell, volume in zip(cells, volumes):
+                self.assertTrue(
+                    np.allclose(
+                        cell * (reference.volume / volume) ** (1 / 3),
+                        reference.cell,
+                    )
+                )
+
+
+@unittest.skipIf(
+    skip_phonopy_test, "Phonopy is not installed, so the Phonopy tests are skipped."
+)
+class TestQuasiHarmonicThermalPropertiesCells(unittest.TestCase):
+    def _get_properties(self, **kwargs):
+        from atomistics.workflows.quasiharmonic import QuasiHarmonicThermalProperties
+
+        return QuasiHarmonicThermalProperties(
+            temperatures=np.array([100.0, 200.0]),
+            thermal_properties_dict={},
+            strain_lst=np.array([1.0]),
+            volumes_lst=np.array([8.0]),
+            volumes_selected_lst=np.array([8.0, 27.0]),
+            **kwargs,
+        )
+
+    def test_cells_from_reference_cell(self):
+        qhp = self._get_properties(reference_cell=np.eye(3) * 2.0)
+        cells = qhp.cells()
+        self.assertTrue(np.allclose(cells[0], np.eye(3) * 2.0))
+        self.assertTrue(np.allclose(cells[1], np.eye(3) * 3.0))
+
+    def test_cells_without_reference_cell(self):
+        with self.assertRaises(ValueError):
+            self._get_properties().cells()
