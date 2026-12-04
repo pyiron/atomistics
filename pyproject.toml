@@ -38,7 +38,7 @@ Repository = "https://github.com/pyiron/atomistics"
 
 [project.optional-dependencies]
 phonopy = [
-    "phonopy==4.12.0",
+    "phonopy==4.13.0",
     "seekpath==2.2.2",
     "structuretoolkit==0.1.1",
 ]
