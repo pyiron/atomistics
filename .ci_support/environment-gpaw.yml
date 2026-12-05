@@ -2,6 +2,6 @@ channels:
 - conda-forge
 dependencies:
 - gpaw =26.11.0
-- phonopy =4.12.0
+- phonopy =4.13.0
 - structuretoolkit =0.1.1
 - seekpath =2.2.2
