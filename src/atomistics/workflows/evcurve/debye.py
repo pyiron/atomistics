@@ -342,7 +342,9 @@ class DebyeModel:
             )
         mass = list(mass_set)[0]
 
-        r0 = (3 * V0 * Ang3_to_Bohr3 / (4 * np.pi)) ** (1.0 / 3.0)
+        # Wigner-Seitz radius of one atom, V0 is the volume of the whole cell
+        V0_atom = V0 / len(self._masses)
+        r0 = (3 * V0_atom * Ang3_to_Bohr3 / (4 * np.pi)) ** (1.0 / 3.0)
         debye_zero = empirical * convert * np.sqrt(r0 * B0 * GPaTokBar / mass)
 
         debye_low = debye_zero * (V0 / vol) ** (-gamma_low + 0.5 * (1 + Bp))
