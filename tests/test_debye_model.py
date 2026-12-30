@@ -24,6 +24,15 @@ def _fit_dict():
     }
 
 
+def _scale_fit_dict(factor):
+    """Same material as _fit_dict(), described with a cell of a different size."""
+    fit_dict = _fit_dict()
+    fit_dict["energy_eq"] *= factor
+    fit_dict["volume_eq"] *= factor
+    fit_dict["volume"] = [v * factor for v in fit_dict["volume"]]
+    return fit_dict
+
+
 class TestDebyeFunction(unittest.TestCase):
     def test_debye_function_scalar(self):
         result = debye_function(1.0)
@@ -65,6 +74,18 @@ class TestDebyeModel(unittest.TestCase):
         model = DebyeModel(fit_dict=_fit_dict(), masses=[26.98, 12.0], num_steps=10)
         with self.assertRaises(NotImplementedError):
             _ = model.debye_temperature
+
+    def test_debye_temperature_independent_of_cell_size(self):
+        for n in [1, 8, 27]:
+            model = DebyeModel(
+                fit_dict=_scale_fit_dict(factor=n / 4),
+                masses=[26.98] * n,
+                num_steps=10,
+            )
+            for theta, theta_ref in zip(
+                model.debye_temperature, self.model.debye_temperature
+            ):
+                self.assertTrue(np.allclose(theta, theta_ref))
 
     def test_energy_vib_with_explicit_scalar_debye_temperature(self):
         energy = self.model.energy_vib(T=100.0, debye_T=300.0)
@@ -188,6 +209,19 @@ class TestGetThermalPropertiesForEnergyVolumeCurve(unittest.TestCase):
         )
         self.assertIn("cells", result.keys())
         self.assertTrue(np.allclose(np.linalg.det(result["cells"]), result["volumes"]))
+
+    def test_free_energy_scales_with_number_of_atoms(self):
+        cubic, primitive = (
+            get_thermal_properties_for_energy_volume_curve(
+                fit_dict=_scale_fit_dict(factor=n / 4),
+                masses=[26.98] * n,
+                num_steps=10,
+                output_keys=("volumes", "free_energy"),
+            )
+            for n in [4, 1]
+        )
+        self.assertTrue(np.allclose(cubic["volumes"], 4 * primitive["volumes"]))
+        self.assertTrue(np.allclose(cubic["free_energy"], 4 * primitive["free_energy"]))
 
     def test_returns_requested_output_keys(self):
         result = get_thermal_properties_for_energy_volume_curve(
