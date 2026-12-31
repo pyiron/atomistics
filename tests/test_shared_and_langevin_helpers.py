@@ -257,6 +257,52 @@ class TestLangevinHelpers(unittest.TestCase):
             np.allclose(workflow_a.velocities, workflow_b.velocities)
         )
 
+    def _run_harmonic_oscillators(
+        self, steps: int, damping_timescale: float, temperature: float = 600.0
+    ):
+        """Run independent harmonic oscillators, for which the energies are known."""
+        spring_constant = 2.0
+        structure = bulk("Al", cubic=True).repeat([3, 3, 3])
+        positions = structure.positions.copy()
+        workflow = LangevinWorkflow(
+            structure=structure,
+            temperature=temperature,
+            damping_timescale=damping_timescale,
+            time_step=1,
+            seed=1,
+        )
+        eng_pot_lst, eng_kin_lst = [], []
+        for _ in range(steps):
+            task_dict = workflow.generate_structures()
+            displacements = task_dict["calc_forces"][0].positions - positions
+            eng_pot, eng_kin = workflow.analyse_structures(
+                output_dict={
+                    "forces": {0: -spring_constant * displacements},
+                    "energy": {0: 0.5 * spring_constant * np.sum(displacements**2)},
+                }
+            )
+            eng_pot_lst.append(eng_pot)
+            eng_kin_lst.append(eng_kin)
+        # the total momentum is zero, so three degrees of freedom are missing
+        eng_target = 1.5 * (len(structure) - 1) * KB * temperature
+        return np.array(eng_pot_lst), np.array(eng_kin_lst), eng_target
+
+    def test_langevin_workflow_energy_conservation(self):
+        # the thermostat is negligible with such a long damping timescale
+        eng_pot, eng_kin, _ = self._run_harmonic_oscillators(
+            steps=500, damping_timescale=1e12
+        )
+        eng_tot = eng_pot + eng_kin
+        self.assertGreater(np.max(eng_pot), 0.5 * eng_tot[0])
+        self.assertTrue(np.allclose(eng_tot, eng_tot[0], rtol=1e-3))
+
+    def test_langevin_workflow_equipartition(self):
+        eng_pot, eng_kin, eng_target = self._run_harmonic_oscillators(
+            steps=5000, damping_timescale=100.0
+        )
+        self.assertAlmostEqual(np.mean(eng_pot[1000:]) / eng_target, 1.0, delta=0.1)
+        self.assertAlmostEqual(np.mean(eng_kin[1000:]) / eng_target, 1.0, delta=0.1)
+
 
 if __name__ == "__main__":
     unittest.main()

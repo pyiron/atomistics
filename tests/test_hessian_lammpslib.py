@@ -78,8 +78,9 @@ class TestLangevin(unittest.TestCase):
             eng_kin_lst.append(eng_kin)
         self.assertEqual(len(eng_pot_lst), steps)
         self.assertEqual(len(eng_kin_lst), steps)
-        self.assertTrue(eng_pot_lst[-1] < 0.001)
-        self.assertTrue(eng_pot_lst[-1] > 0.0)
+        # the atoms start in equilibrium and move away from it step by step
+        self.assertAlmostEqual(eng_pot_lst[0], 0.0)
+        self.assertGreater(eng_pot_lst[-1], 10 * eng_pot_lst[1])
         self.assertTrue(eng_kin_lst[-1] < 32)
         self.assertTrue(eng_kin_lst[-1] > 20)
         self.assertTrue(eng_kin_lst[0] < 32)

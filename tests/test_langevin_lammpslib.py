@@ -5,6 +5,7 @@ import numpy as np
 import unittest
 
 from atomistics.workflows import LangevinWorkflow
+from atomistics.workflows.langevin import KB
 
 
 try:
@@ -61,5 +62,7 @@ class TestLangevin(unittest.TestCase):
         lmp.close()
         eng_tot_lst = np.array(eng_pot_lst) + np.array(eng_kin_lst)
         eng_tot_mean = np.mean(eng_tot_lst[200:])
-        self.assertTrue(-105 < eng_tot_mean)
-        self.assertTrue(eng_tot_mean < -103)
+        # equipartition: kinetic and potential energy each take up 1.5 * kB * T per atom,
+        # without the center of mass motion
+        eng_target = eng_pot_lst[0] + 3.0 * (len(structure) - 1) * KB * 1000.0
+        self.assertAlmostEqual(eng_tot_mean, eng_target, delta=1.0)

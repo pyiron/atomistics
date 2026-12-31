@@ -169,6 +169,8 @@ class LangevinWorkflow(Workflow):
         )
         self.gamma = self.masses / self.damping_timescale
         self.forces: np.ndarray | None = None
+        # positions and half step velocities of the structure which is currently evaluated
+        self._pending_step: tuple[np.ndarray, np.ndarray] | None = None
 
     def generate_structures(self) -> dict[str, dict[int, Atoms]]:
         """
@@ -196,8 +198,9 @@ class LangevinWorkflow(Workflow):
                 rng=self.rng,
             )
 
-            # postion update
+            # position update
             pos_step = self.positions + vel_half * self.time_step
+            self._pending_step = (pos_step, vel_half)
             structure = self.structure.copy()
             structure.positions = pos_step
         else:
@@ -217,23 +220,30 @@ class LangevinWorkflow(Workflow):
         forces, eng_pot = output_dict["forces"][0], output_dict["energy"][0]
         self.forces = forces
 
-        # second half step
-        acceleration = convert_to_acceleration(forces=forces, masses=self.masses)
-        vel_step = self.velocities + 0.5 * acceleration * self.time_step
+        # the initial structure is only evaluated to get the forces for the first step
+        if self._pending_step is not None:
+            self.positions, vel_half = self._pending_step
+            self._pending_step = None
 
-        # damping
-        vel_step += langevin_delta_v(
-            temperature=self.temperature,
-            time_step=self.time_step,
-            masses=self.masses,
-            damping_timescale=self.damping_timescale,
-            velocities=self.velocities,
-            rng=self.rng,
-        )
+            # second half step
+            acceleration = convert_to_acceleration(forces=forces, masses=self.masses)
+            vel_step = vel_half + 0.5 * acceleration * self.time_step
+
+            # damping
+            vel_step += langevin_delta_v(
+                temperature=self.temperature,
+                time_step=self.time_step,
+                masses=self.masses,
+                damping_timescale=self.damping_timescale,
+                velocities=vel_half,
+                rng=self.rng,
+            )
+            self.velocities = vel_step
 
         # kinetic energy
         kinetic_energy = (
-            0.5 * np.sum(self.masses * vel_step * vel_step) / EV_TO_U_ANGSQ_PER_FSSQ
+            0.5
+            * np.sum(self.masses * self.velocities * self.velocities)
+            / EV_TO_U_ANGSQ_PER_FSSQ
         )
-        self.velocities = vel_step.copy()
         return eng_pot, kinetic_energy
