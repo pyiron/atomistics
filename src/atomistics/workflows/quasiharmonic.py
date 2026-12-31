@@ -100,7 +100,6 @@ def get_thermal_properties_for_quasi_harmonic_approximation(
             pretend_real=pretend_real,
             band_indices=band_indices,
             is_projection=is_projection,
-            output_keys=output_keys,
         )
     else:
         if is_projection:
@@ -124,7 +123,7 @@ def get_thermal_properties_for_quasi_harmonic_approximation(
             cutoff_frequency=cutoff_frequency,
         )
 
-    temperatures = tp_collect_dict[1.0]["temperatures"]
+    temperatures = next(iter(tp_collect_dict.values()))["temperatures"]
     strain_lst = np.array(list(eng_internal_dict.keys()))
     eng_int_lst = np.array(list(eng_internal_dict.values()))
 
@@ -494,7 +493,9 @@ def analyse_results_for_quasi_harmonic_approximation(
     phonopy_collect_dict = {
         strain: analyse_structures_phonopy_helper(
             phonopy=phono,
-            output_dict={k: v for k, v in output_dict["forces"].items() if strain in k},
+            output_dict={
+                k: v for k, v in output_dict["forces"].items() if k[0] == strain
+            },
             dos_mesh=dos_mesh,
             number_of_snapshots=number_of_snapshots,
             output_keys=output_keys,
