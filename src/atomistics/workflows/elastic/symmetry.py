@@ -38,6 +38,31 @@ def find_symmetry_group_number(struct: Atoms) -> int:
     return SGN
 
 
+def get_symmetry_rotations(struct: Atoms) -> np.ndarray:
+    """
+    Get the rotational parts of the symmetry operations in the Cartesian frame of the structure.
+
+    The operations are those of the space group in its standard setting, rotated to the
+    orientation of the structure. In contrast to the operations of the input cell, they are
+    complete even if the shape of the (super)cell is not compatible with all of them.
+
+    Args:
+        struct (Atoms): The atomic structure.
+
+    Returns:
+        np.ndarray: Orthogonal matrices, shape (number of operations, 3, 3).
+    """
+    dataset = spglib.get_symmetry_dataset(cell=ase_to_spglib(struct))
+    if dataset is None:
+        raise ValueError("Unable to determine symmetry dataset.")
+    rotations = np.unique(
+        spglib.get_symmetry_from_database(dataset.hall_number)["rotations"], axis=0
+    )
+    # std_rotation_matrix rotates the structure to the frame of std_lattice
+    to_cartesian = dataset.std_rotation_matrix.T @ dataset.std_lattice.T
+    return to_cartesian @ rotations @ np.linalg.inv(to_cartesian)
+
+
 # Ref. Com. Phys. Comm. 184 (2013) 1861-1873
 # and ElaStic source code
 # for more details
@@ -365,11 +390,107 @@ def get_C_from_A2(A2: np.ndarray, LC: str) -> np.ndarray:
     return C
 
 
+def _get_strain_rotation_matrix(rotation: np.ndarray) -> np.ndarray:
+    """
+    Get the 6x6 matrix which rotates a strain in Voigt notation (xx, yy, zz, 2yz, 2xz, 2xy).
+
+    Args:
+        rotation (np.ndarray): Orthogonal 3x3 matrix.
+
+    Returns:
+        np.ndarray: The 6x6 matrix M, an elastic matrix C is invariant if M^T C M = C.
+    """
+    voigt_indices = ((0, 0), (1, 1), (2, 2), (1, 2), (0, 2), (0, 1))
+    matrix = np.zeros((6, 6))
+    for column, (i, j) in enumerate(voigt_indices):
+        strain = np.zeros((3, 3))
+        strain[i, j] += 0.5
+        strain[j, i] += 0.5
+        rotated = rotation @ strain @ rotation.T
+        matrix[:, column] = [
+            rotated[k, m] * (1.0 if k == m else 2.0) for k, m in voigt_indices
+        ]
+    return matrix
+
+
+def _symmetric_matrix(matrix: np.ndarray) -> np.ndarray:
+    """Copy the upper triangle of a 6x6 matrix to the lower triangle."""
+    matrix = np.array(matrix, dtype=float)
+    for i in range(5):
+        for j in range(i + 1, 6):
+            matrix[j, i] = matrix[i, j]
+    return matrix
+
+
+def _get_laue_basis(LC: str) -> list[np.ndarray]:
+    """
+    Basis of the symmetry-allowed elastic matrices of a Laue class.
+
+    ``get_C_from_A2`` is linear in the strain-energy coefficients A2, so evaluating it on unit
+    vectors yields a basis of all elastic matrices compatible with the Laue class.
+
+    Args:
+        LC (str): Laue class as returned by :func:`symmetry_analysis`.
+
+    Returns:
+        list[np.ndarray]: One symmetric 6x6 matrix per independent parameter.
+    """
+    n_parameters = len(get_LAG_Strain_List(LC=LC))
+    return [
+        _symmetric_matrix(matrix=get_C_from_A2(np.eye(n_parameters)[k], LC))
+        for k in range(n_parameters)
+    ]
+
+
+def get_symmetry_family_for_orientation(
+    LC: str, rotations: np.ndarray, tolerance: float = 1e-3
+) -> str:
+    """
+    Get the symmetry family whose strains determine all elastic constants of an oriented crystal.
+
+    The strains and the form of the elastic matrix of each symmetry family are defined for one
+    orientation of the crystal, for example the cubic axes along x, y and z or the unique axis
+    of a monoclinic crystal along z. In a different orientation the elastic matrix has a different
+    form. Then the symmetry family with the smallest number of strains which covers this form is
+    returned, at the latest the triclinic one, which covers every elastic matrix.
+
+    Args:
+        LC (str): The symmetry family of the crystal.
+        rotations (np.ndarray): The symmetry operations in the Cartesian frame of the structure.
+        tolerance (float): Tolerance for the comparison of the elastic matrices, which corresponds
+            roughly to the tolerated misorientation in rad. Defaults to 1e-3.
+
+    Returns:
+        str: LC if the crystal is in the orientation LC is defined for, else the symmetry family to use.
+    """
+    strain_rotations = np.array([_get_strain_rotation_matrix(r) for r in rotations])
+    # Average over the symmetry operations = projection to the matrices the crystal can have
+    allowed = np.array(
+        [
+            np.mean(strain_rotations.transpose(0, 2, 1) @ C @ strain_rotations, axis=0)
+            for C in _get_laue_basis(LC="N")
+        ]
+    ).reshape(-1, 36)
+    candidates = sorted(
+        ["CI", "HI", "RI", "TI", "RII", "TII", "O", "M"],
+        key=lambda family: len(get_LAG_Strain_List(family)),
+    )
+    for family in [LC, *candidates]:
+        basis = np.array(_get_laue_basis(LC=family)).reshape(-1, 36)
+        covered = allowed @ np.linalg.pinv(basis) @ basis
+        if np.allclose(covered, allowed, rtol=0.0, atol=tolerance):
+            return family
+    return "N"
+
+
 def symmetry_analysis(
     structure: Atoms, eps_range: float, num_of_point: int
 ) -> tuple[int, float, str, list[str], np.ndarray]:
     """
     Perform symmetry analysis on a given atomic structure.
+
+    The symmetry family depends on the orientation of the structure, see
+    :func:`get_symmetry_family_for_orientation`.
 
     Parameters:
         structure (Atoms): The atomic structure.
@@ -382,7 +503,10 @@ def symmetry_analysis(
     """
     SGN = find_symmetry_group_number(structure)
     v0 = structure.get_volume()
-    LC = get_symmetry_family_from_SGN(SGN)
+    LC = get_symmetry_family_for_orientation(
+        LC=get_symmetry_family_from_SGN(SGN),
+        rotations=get_symmetry_rotations(structure),
+    )
     Lag_strain_list = get_LAG_Strain_List(LC)
     epss = np.linspace(-eps_range, eps_range, num_of_point)
     return SGN, v0, LC, Lag_strain_list, epss

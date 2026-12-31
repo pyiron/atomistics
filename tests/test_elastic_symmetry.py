@@ -3,9 +3,16 @@ import unittest
 import numpy as np
 import spglib
 from ase.build import bulk
+from ase.calculators.emt import EMT
 from ase.geometry import cellpar_to_cell
+from ase.spacegroup import crystal
 from scipy.spatial.transform import Rotation
 
+from atomistics.calculators import evaluate_with_ase
+from atomistics.workflows import (
+    analyse_results_for_elastic_matrix,
+    get_tasks_for_elastic_matrix,
+)
 from atomistics.workflows.elastic.symmetry import (
     Ls_Dic,
     ase_to_spglib,
@@ -13,6 +20,8 @@ from atomistics.workflows.elastic.symmetry import (
     get_C_from_A2,
     get_LAG_Strain_List,
     get_symmetry_family_from_SGN,
+    get_symmetry_rotations,
+    symmetry_analysis,
 )
 
 
@@ -186,6 +195,127 @@ class TestSymmetryDetection(unittest.TestCase):
         self.assertEqual(
             get_symmetry_family_from_SGN(find_symmetry_group_number(atoms)), "HI"
         )
+
+
+def _rotate(atoms, rotation):
+    rotated = atoms.copy()
+    rotated.set_cell(atoms.cell[:] @ rotation.T, scale_atoms=True)
+    return rotated
+
+
+# Rows are the directions of the cubic crystal along x, y and z, z is parallel to [111]
+_ROTATION_111 = np.array(
+    [
+        [1.0, -1.0, 0.0] / np.sqrt(2.0),
+        [1.0, 1.0, -2.0] / np.sqrt(6.0),
+        [1.0, 1.0, 1.0] / np.sqrt(3.0),
+    ]
+)
+_ROTATION_45 = Rotation.from_euler("z", 45, degrees=True).as_matrix()
+_ROTATION_X_TO_Z = Rotation.from_euler("y", 90, degrees=True).as_matrix()
+_ROTATION_GENERAL = Rotation.from_euler("xyz", [10, 20, 30], degrees=True).as_matrix()
+
+
+class TestOrientation(unittest.TestCase):
+    """
+    The strains of a Laue class are only valid for one orientation of the crystal,
+    see https://github.com/pyiron/atomistics/issues/528
+    """
+
+    def _assert_family(self, atoms, family):
+        _, _, LC, strains, _ = symmetry_analysis(
+            structure=atoms, eps_range=0.01, num_of_point=3
+        )
+        self.assertEqual(LC, family)
+        self.assertEqual(strains, get_LAG_Strain_List(family))
+
+    def test_standard_orientation(self):
+        structures = {
+            "CI": bulk("Cu", cubic=True).repeat((3, 1, 1)),
+            "HI": bulk("Mg", orthorhombic=True),
+            "TI": bulk("In", "bct", a=3.25, c=4.95),
+            "RI": crystal(
+                ["Al", "O"],
+                [(0, 0, 0.352), (0.306, 0, 0.25)],
+                spacegroup=167,
+                cellpar=[4.76, 4.76, 12.99, 90, 90, 120],
+            ),
+        }
+        for family, atoms in structures.items():
+            with self.subTest(family=family):
+                self._assert_family(atoms, family)
+
+    def test_other_orientation(self):
+        copper = bulk("Cu", cubic=True)
+        magnesium = bulk("Mg")
+        for name, atoms, rotation, family in [
+            ("cubic, 90 degrees", copper, _ROTATION_X_TO_Z, "CI"),
+            ("cubic, 45 degrees", copper, _ROTATION_45, "TI"),
+            ("cubic, [111] along z", copper, _ROTATION_111, "RI"),
+            ("cubic, general", copper, _ROTATION_GENERAL, "N"),
+            ("hexagonal, rotated around c", magnesium, _ROTATION_45, "HI"),
+            ("hexagonal, c along x", magnesium, _ROTATION_X_TO_Z, "O"),
+        ]:
+            with self.subTest(name=name):
+                self._assert_family(_rotate(atoms, rotation), family)
+
+    def test_monoclinic_unique_axis_b(self):
+        # usual setting in CIF files, the form of the class "M" is the one for unique axis c
+        atoms = crystal(
+            ["Cu", "Au"],
+            [(0.1, 0, 0.2), (0.4, 0.5, 0.3)],
+            spacegroup=5,
+            cellpar=[6, 4, 5, 90, 105, 90],
+        )
+        self.assertEqual(
+            get_symmetry_family_from_SGN(find_symmetry_group_number(atoms)), "M"
+        )
+        self._assert_family(atoms, "N")
+
+    def test_symmetry_rotations(self):
+        for atoms in [bulk("Mg", orthorhombic=True), bulk("Cu")]:
+            rotated = _rotate(atoms, _ROTATION_GENERAL)
+            rotations = get_symmetry_rotations(rotated)
+            self.assertEqual(
+                len(rotations), {"Mg": 24, "Cu": 48}[atoms.get_chemical_symbols()[0]]
+            )
+            self.assertTrue(
+                np.allclose(rotations @ rotations.transpose(0, 2, 1), np.eye(3))
+            )
+
+    def test_elastic_matrix_of_rotated_crystal(self):
+        def get_elastic_matrix(atoms):
+            task_dict, sym_dict = get_tasks_for_elastic_matrix(
+                structure=atoms, eps_range=0.005, num_of_point=5
+            )
+            return analyse_results_for_elastic_matrix(
+                output_dict=evaluate_with_ase(
+                    task_dict=task_dict, ase_calculator=EMT()
+                ),
+                sym_dict=sym_dict,
+            )[0]["elastic_matrix"]
+
+        copper = bulk("Cu", a=3.6, cubic=True)
+        C = get_elastic_matrix(copper)
+        C11, C12, C44 = C[0, 0], C[0, 1], C[3, 3]
+        A = C11 - C12 - 2 * C44
+        # C_ijkl = C12 d_ij d_kl + C44 (d_ik d_jl + d_il d_jk) + A sum_n R_in R_jn R_kn R_ln
+        voigt = [(0, 0), (1, 1), (2, 2), (1, 2), (0, 2), (0, 1)]
+        d = np.eye(3)
+        for R in [_ROTATION_45, _ROTATION_111, _ROTATION_GENERAL]:
+            expected = np.array(
+                [
+                    [
+                        C12 * d[i, j] * d[k, m]
+                        + C44 * (d[i, k] * d[j, m] + d[i, m] * d[j, k])
+                        + A * np.sum(R[i] * R[j] * R[k] * R[m])
+                        for k, m in voigt
+                    ]
+                    for i, j in voigt
+                ]
+            )
+            result = get_elastic_matrix(_rotate(copper, R))
+            self.assertLess(np.max(np.abs(result - expected)), 0.2)
 
 
 if __name__ == "__main__":

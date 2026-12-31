@@ -16,11 +16,7 @@ implemented in :mod:`atomistics.calculators.lammps.elastic`.
 import numpy as np
 import scipy.constants
 
-from atomistics.workflows.elastic.symmetry import (
-    Ls_Dic,
-    get_C_from_A2,
-    get_LAG_Strain_List,
-)
+from atomistics.workflows.elastic.symmetry import Ls_Dic, _get_laue_basis
 
 EV_A3_TO_GPA = (
     1e21 / scipy.constants.physical_constants["joule-electron volt relationship"][0]
@@ -56,35 +52,6 @@ def tensor_to_voigt(tensor: np.ndarray) -> np.ndarray:
         np.ndarray: Six components in the order xx, yy, zz, yz, xz, xy.
     """
     return np.array([tensor[i, j] for i, j in VOIGT_INDICES])
-
-
-def _symmetric_matrix(matrix: np.ndarray) -> np.ndarray:
-    """Copy the upper triangle of a 6x6 matrix to the lower triangle."""
-    matrix = np.array(matrix, dtype=float)
-    for i in range(5):
-        for j in range(i + 1, 6):
-            matrix[j, i] = matrix[i, j]
-    return matrix
-
-
-def _get_laue_basis(LC: str) -> list[np.ndarray]:
-    """
-    Basis of the symmetry-allowed elastic matrices of a Laue class.
-
-    ``get_C_from_A2`` is linear in the strain-energy coefficients A2, so evaluating it on unit
-    vectors yields a basis of all elastic matrices compatible with the Laue class.
-
-    Args:
-        LC (str): Laue class as returned by :func:`symmetry_analysis`.
-
-    Returns:
-        list[np.ndarray]: One symmetric 6x6 matrix per independent parameter.
-    """
-    n_parameters = len(get_LAG_Strain_List(LC=LC))
-    return [
-        _symmetric_matrix(matrix=get_C_from_A2(np.eye(n_parameters)[k], LC))
-        for k in range(n_parameters)
-    ]
 
 
 def project_elastic_matrix_to_laue_class(
