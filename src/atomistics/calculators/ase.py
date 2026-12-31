@@ -369,6 +369,8 @@ def optimize_volume_with_ase(
         )
     )
     ase_optimizer_obj.run(**ase_optimizer_kwargs)
+    # the atoms are only fixed during the optimization, restore the original constraints
+    structure_optimized.set_constraint(structure.constraints)
     return structure_optimized
 
 

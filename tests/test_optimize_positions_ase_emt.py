@@ -1,6 +1,7 @@
 import numpy as np
 from ase.build import bulk
 from ase.calculators.emt import EMT
+from ase.constraints import FixAtoms
 from ase.optimize import BFGS
 from ase.filters import FrechetCellFilter, UnitCellFilter
 import unittest
@@ -43,6 +44,28 @@ class TestOptimizePositionsEMT(unittest.TestCase):
         )
         structure_optimized = result_dict["structure_with_optimized_volume"]
         self.assertAlmostEqual(structure_optimized.get_volume(), 63.72555643511074)
+
+    def test_optimize_volume_restores_constraints(self):
+        for constraints in [[], [FixAtoms(indices=[1])]]:
+            with self.subTest(constraints=constraints):
+                structure = bulk("Al", a=4.0, cubic=True)
+                structure.set_constraint(constraints)
+                structure_optimized = evaluate_with_ase(
+                    task_dict=optimize_volume(structure=structure),
+                    ase_calculator=EMT(),
+                    ase_optimizer=BFGS,
+                    ase_optimizer_kwargs={"fmax": 0.000001},
+                )["structure_with_optimized_volume"]
+                self.assertEqual(
+                    [c.todict() for c in structure_optimized.constraints],
+                    [c.todict() for c in constraints],
+                )
+                structure_optimized.positions[0] += [0.1, 0.0, 0.0]
+                forces = evaluate_with_ase(
+                    task_dict={"calc_forces": structure_optimized},
+                    ase_calculator=EMT(),
+                )["forces"]
+                self.assertLess(forces[0, 0], -0.1)
 
     def test_optimize_volume_frechetcellfilter(self):
         structure = bulk("Al", a=4.0, cubic=True)
